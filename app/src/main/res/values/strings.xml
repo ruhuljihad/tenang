@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Tenang</string>
+    <string name="tab_favorites">Favorit</string>
+    <string name="tab_work">Kerjaan</string>
+    <string name="all_apps_title">Semua Aplikasi</string>
+    <string name="search_apps_hint">Cari aplikasi…</string>
+    <string name="no_apps_in_tab">Belum ada aplikasi di tab ini.\nKetuk Tambah Aplikasi atau tahan ikon di indeks A–Z.</string>
+    <string name="add_apps_to_tab">Atur Aplikasi Tab</string>
+    <string name="settings_title">Tampilan &amp; Kenyamanan</string>
+    <string name="wallpaper_section">Wallpaper Tenang</string>
+    <string name="choose_gallery_wallpaper">Pilih dari Galeri</string>
+    <string name="glass_intensity_label">Efek Liquid Glass</string>
+    <string name="eye_comfort_dim_label">Peredup Mata Nyaman</string>
+    <string name="monochrome_icons_label">Ikon Kaca Monokrom</string>
+    <string name="clock_24h_label">Format Jam 24 Jam</string>
+    <string name="manage_tabs_label">Kelola Tab Layar Utama</string>
+    <string name="new_tab_hint">Nama tab baru (mis. Belajar)</string>
+    <string name="add_tab">Tambah</string>
+    <string name="set_default_launcher">Jadikan Launcher Utama</string>
+    <string name="app_info">Info Aplikasi</string>
+    <string name="uninstall_app">Copot Pemasangan</string>
+    <string name="remove_from_tab">Hapus dari Tab</string>
+    <string name="remove_from_named_tab">Hapus dari %1$s</string>
+    <string name="add_to_favorites">Tambah ke Favorit</string>
+    <string name="add_to_tab">Atur Tab Aplikasi</string>
+    <string name="hide_app">Sembunyikan Aplikasi</string>
+    <string name="unhide_apps">Aplikasi Tersembunyi</string>
+    <string name="back_to_tabs">Kembali ke Tab</string>
+    <string name="order_in_tab">Urutan di %1$s</string>
+    <string name="selected_apps_order">Urutan Aktif</string>
+    <string name="available_apps_label">Aplikasi Lainnya</string>
+    <string name="move_up">Geser Naik</string>
+    <string name="move_down">Geser Turun</string>
+    <string name="close">Tutup</string>
+    <string name="done">Selesai</string>
+</resources>

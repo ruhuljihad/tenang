@@ -1,0 +1,6 @@
+{
+  "name": "Tenang",
+  "description": "Minimalist distraction-free Android launcher with liquid glass aesthetics, customizable home tabs (Favorit, Kerjaan), calm wallpapers, A-Z wave index, and smooth app transitions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
