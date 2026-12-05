@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -64,9 +65,9 @@ private val defaultRailSlots: List<RailSlot> = buildList {
 }
 
 /**
- * Vertical Liquid-Toggle inspired A-Z scrubber.
- * Features a frosted capsule track and an outward-popping 3D crystal lens bubble
- * that swells outward and glides smoothly on both tap and vertical drag.
+ * Vertical Liquid-Toggle inspired A-Z scrubber with GPU AGSL lens distortion & gravitational lensing.
+ * As the 3D crystal water droplet swells outward and glides across the alphabet rail, the letters
+ * and track underneath visibly refract, curve along the meniscus dome, and magnify smoothly.
  */
 @Composable
 fun AlphabetWaveRail(
@@ -82,6 +83,7 @@ fun AlphabetWaveRail(
     val slots = remember { defaultRailSlots }
     val haptic = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
+    val lensShader = rememberLiquidLensShader()
 
     val railHeightPx = remember { mutableIntStateOf(1) }
     var isDragging by remember { mutableStateOf(false) }
@@ -192,22 +194,307 @@ fun AlphabetWaveRail(
         }
     }
 
+    val overhangLeft = 54.dp
+    val overhangRight = 14.dp
+    val overhangY = 26.dp
+
     Box(
         modifier = modifier
             .fillMaxHeight()
             .width(34.dp)
     ) {
-        // Clipped vertical frosted glass track
+        // Expanded shader container: includes the vertical frosted track, letters, and left crystal
+        // preview inside one RenderNode so AGSL bends, magnifies, and refracts everything smoothly.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(trackShape)
-                .background(trackBgBrush)
-                .border(width = 1.dp, brush = trackRimBrush, shape = trackShape)
-        )
+                .expandedRenderBounds(
+                    extraStart = overhangLeft,
+                    extraTop = overhangY,
+                    extraEnd = overhangRight,
+                    extraBottom = overhangY
+                )
+                .liquidLensRenderEffect(lensShader) { lens ->
+                    val ol = overhangLeft.toPx()
+                    val or = overhangRight.toPx()
+                    val oy = overhangY.toPx()
+                    val vPad = 4.dp.toPx()
 
-        // Unclipped canvas drawing the vertical 3D outward-popping liquid bubble + letters
-        Canvas(
+                    val trackW = (size.width - ol - or).coerceAtLeast(1f)
+                    val canvasH = (size.height - oy * 2f - vPad * 2f).coerceAtLeast(1f)
+                    val slotH = canvasH / slots.size
+
+                    val pos = if (isDragging) dragSlotFloat else animatedSlotPos
+                    val travelDelta = abs(activeSlotIndex.toFloat() - animatedSlotPos)
+                    val travelPop = (travelDelta / 1.2f).coerceIn(0f, 1f)
+                    val popOut = maxOf(dragPopStrength, travelPop).coerceIn(0f, 1f)
+
+                    val baseBubbleW = trackW - 4.dp.toPx()
+                    val baseBubbleH = maxOf(slotH, 22.dp.toPx())
+                    val extraLeftW = 36.dp.toPx() * popOut
+                    val extraRightW = 6.dp.toPx() * popOut
+                    val extraH = 26.dp.toPx() * popOut
+
+                    val bubbleW = baseBubbleW + extraLeftW + extraRightW
+                    val bubbleH = baseBubbleH + extraH
+                    val localCenterY = ((pos + 0.5f) * slotH).coerceIn(
+                        baseBubbleH / 2f,
+                        (canvasH - baseBubbleH / 2f).coerceAtLeast(baseBubbleH / 2f)
+                    )
+                    val localLeftX = (trackW - baseBubbleW) / 2f - extraLeftW
+
+                    lens.centerX = ol + localLeftX + bubbleW * 0.5f
+                    lens.centerY = oy + vPad + localCenterY
+                    lens.halfWidth = bubbleW * 0.5f
+                    lens.halfHeight = bubbleH * 0.5f
+                    lens.cornerRadius = minOf(lens.halfWidth, lens.halfHeight)
+                    lens.popOut = popOut
+                    lens.zoomStrength = 0.25f
+                    lens.lensStrength = 11.dp.toPx()
+                    lens.dispersion = 2.0.dp.toPx()
+                    lens.shadowOffset = 3.5.dp.toPx() * popOut
+                    lens.shadowAlpha = 0.34f
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = overhangLeft,
+                        top = overhangY,
+                        end = overhangRight,
+                        bottom = overhangY
+                    )
+            ) {
+                // Clipped vertical frosted glass track
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(trackShape)
+                        .background(trackBgBrush)
+                        .border(width = 1.dp, brush = trackRimBrush, shape = trackShape)
+                )
+
+                // Unclipped Canvas rendering resting pill + A-Z symbols (+ left-wing magnified letter)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp)
+                ) {
+                    val h = size.height.coerceAtLeast(1f)
+                    val w = size.width
+                    val slotH = h / slots.size
+
+                    val pos = if (isDragging) dragSlotFloat else animatedSlotPos
+                    val travelDelta = abs(activeSlotIndex.toFloat() - animatedSlotPos)
+                    val travelPop = (travelDelta / 1.2f).coerceIn(0f, 1f)
+                    val popOut = maxOf(dragPopStrength, travelPop).coerceIn(0f, 1f)
+
+                    val baseBubbleW = w - 4.dp.toPx()
+                    val baseBubbleH = maxOf(slotH, 22.dp.toPx())
+                    val extraLeftW = 36.dp.toPx() * popOut
+                    val extraRightW = 6.dp.toPx() * popOut
+                    val extraH = 26.dp.toPx() * popOut
+
+                    val bubbleW = baseBubbleW + extraLeftW + extraRightW
+                    val bubbleH = baseBubbleH + extraH
+                    val centerY = ((pos + 0.5f) * slotH).coerceIn(baseBubbleH / 2f, h - baseBubbleH / 2f)
+                    val leftX = (w - baseBubbleW) / 2f - extraLeftW
+                    val topY = centerY - bubbleH / 2f
+                    val corner = bubbleH / 2f
+
+                    val hasAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && lensShader != null
+
+                    // 1. Resting white pill (on API 33+ fades cleanly as AGSL crystal droplet takes over;
+                    // on < API 33 draws the Canvas 3D crystal bubble fallback)
+                    if (!hasAgsl || popOut < 0.72f) {
+                        val restingFade = if (hasAgsl) (1f - popOut * 1.45f).coerceIn(0f, 1f) else 1f
+                        if (restingFade > 0.01f) {
+                            val shadowExpand = 3.dp.toPx() * popOut
+                            drawRoundRect(
+                                color = Color(0xFF050A1F).copy(alpha = (0.22f + 0.16f * popOut) * restingFade),
+                                topLeft = Offset(
+                                    leftX - shadowExpand * 0.4f,
+                                    topY + 2.dp.toPx() + 3.dp.toPx() * popOut
+                                ),
+                                size = Size(bubbleW + shadowExpand * 0.8f, bubbleH + shadowExpand * 0.6f),
+                                cornerRadius = CornerRadius(corner, corner)
+                            )
+
+                            val restingAlpha = if (hasAgsl) 0.90f * restingFade else 0.90f * (1f - 0.66f * popOut)
+                            val lensTintAlpha = if (hasAgsl) 0f else 0.24f * popOut
+                            val bubbleBodyBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = (restingAlpha + 0.12f * popOut * restingFade).coerceIn(0f, 1f)),
+                                    Color(0xFFDCE6FF).copy(alpha = (restingAlpha * 0.96f + lensTintAlpha).coerceIn(0f, 1f)),
+                                    Color.White.copy(alpha = (restingAlpha + 0.14f * popOut * restingFade).coerceIn(0f, 1f))
+                                ),
+                                startY = topY,
+                                endY = topY + bubbleH
+                            )
+                            drawRoundRect(
+                                brush = bubbleBodyBrush,
+                                topLeft = Offset(leftX, topY),
+                                size = Size(bubbleW, bubbleH),
+                                cornerRadius = CornerRadius(corner, corner)
+                            )
+
+                            if (!hasAgsl) {
+                                val shinePadX = bubbleW * 0.18f
+                                val topShineH = bubbleH * (0.20f + 0.10f * popOut)
+                                val topShineY = topY + 3.dp.toPx()
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.55f + 0.42f * popOut),
+                                            Color.White.copy(alpha = 0.08f * popOut)
+                                        ),
+                                        startY = topShineY,
+                                        endY = topShineY + topShineH
+                                    ),
+                                    topLeft = Offset(leftX + shinePadX, topShineY),
+                                    size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), topShineH),
+                                    cornerRadius = CornerRadius(topShineH / 2f, topShineH / 2f)
+                                )
+                                if (popOut > 0.04f) {
+                                    val bottomShineH = bubbleH * (0.18f * popOut + 0.04f)
+                                    val bottomShineY = topY + bubbleH - bottomShineH - 3.dp.toPx()
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.08f * popOut),
+                                                Color.White.copy(alpha = 0.88f * popOut)
+                                            ),
+                                            startY = bottomShineY,
+                                            endY = bottomShineY + bottomShineH
+                                        ),
+                                        topLeft = Offset(leftX + shinePadX, bottomShineY),
+                                        size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), bottomShineH),
+                                        cornerRadius = CornerRadius(bottomShineH / 2f, bottomShineH / 2f)
+                                    )
+                                }
+                            }
+
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.96f * restingFade),
+                                        Color.White.copy(alpha = (0.58f + 0.26f * popOut) * restingFade),
+                                        Color.White.copy(alpha = 0.92f * restingFade)
+                                    ),
+                                    startY = topY,
+                                    endY = topY + bubbleH
+                                ),
+                                topLeft = Offset(leftX, topY),
+                                size = Size(bubbleW, bubbleH),
+                                cornerRadius = CornerRadius(corner, corner),
+                                style = Stroke(width = (1.1f + 0.8f * popOut).dp.toPx())
+                            )
+                        }
+                    }
+
+                    // 2. Draw all vertical rail symbols inside the 34.dp track so the AGSL lens shader
+                    // visibly bends, zooms, and refracts them as the water droplet glides over them!
+                    val currentIdx = pos.roundToInt().coerceIn(0, slots.lastIndex)
+                    for (i in slots.indices) {
+                        val slot = slots[i]
+                        val itemCenterY = (i + 0.5f) * slotH
+                        val dist = abs(pos - i.toFloat())
+                        val isBubbleFocus = i == currentIdx
+
+                        // On < API 33 use Canvas radial bulge fallback; on API 33+ keep column aligned
+                        // so the GPU AGSL shader provides genuine pixel-level gravitational lensing & zoom.
+                        val focusFactor = (1f - dist / 2.2f).coerceIn(0f, 1f) * popOut
+                        val itemScale = if (hasAgsl) 1f else (1f + 0.28f * focusFactor)
+                        val shiftX = if (hasAgsl) 0f else (-8.dp.toPx() * focusFactor)
+
+                        val itemColor = when {
+                            isBubbleFocus && popOut < 0.30f -> DarkInk
+                            isBubbleFocus -> Color.White
+                            else -> GlassTextPrimary.copy(alpha = 0.88f)
+                        }
+
+                        val cx = w * 0.5f + shiftX
+                        if (slot is RailSlot.SearchDot) {
+                            val r = 3.8.dp.toPx() * itemScale
+                            drawCircle(
+                                color = itemColor,
+                                radius = r,
+                                center = Offset(cx - 0.8.dp.toPx(), itemCenterY - 0.8.dp.toPx()),
+                                style = Stroke(width = 1.4.dp.toPx())
+                            )
+                            drawLine(
+                                color = itemColor,
+                                start = Offset(cx + r * 0.45f, itemCenterY + r * 0.45f),
+                                end = Offset(cx + r * 1.1f, itemCenterY + r * 1.1f),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                        } else {
+                            val layout = normalLayouts[i]
+                            val topLeft = Offset(
+                                x = cx - layout.size.width / 2f,
+                                y = itemCenterY - layout.size.height / 2f
+                            )
+                            if (itemScale > 1.01f) {
+                                scale(scale = itemScale, pivot = Offset(cx, itemCenterY)) {
+                                    drawText(
+                                        textLayoutResult = layout,
+                                        color = itemColor,
+                                        topLeft = topLeft
+                                    )
+                                }
+                            } else {
+                                drawText(
+                                    textLayoutResult = layout,
+                                    color = itemColor,
+                                    topLeft = topLeft
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Draw magnified active letter in the left-protruding wing of the crystal dome
+                    // (stays clear of thumb and gets refracted/glossed by the AGSL shader on API 33+)
+                    val previewAlpha = ((popOut - 0.24f) / 0.46f).coerceIn(0f, 1f)
+                    if (previewAlpha > 0.01f) {
+                        val lensCenterX = leftX + 18.dp.toPx()
+                        if (slots[currentIdx] is RailSlot.SearchDot) {
+                            val r = (6.0f + 1.5f * popOut).dp.toPx()
+                            val iconColor = Color.White.copy(alpha = previewAlpha)
+                            drawCircle(
+                                color = iconColor,
+                                radius = r,
+                                center = Offset(lensCenterX - 1.5.dp.toPx(), centerY - 1.5.dp.toPx()),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                            drawLine(
+                                color = iconColor,
+                                start = Offset(lensCenterX + r * 0.5f, centerY + r * 0.5f),
+                                end = Offset(lensCenterX + r * 1.25f, centerY + r * 1.25f),
+                                strokeWidth = 2.2.dp.toPx()
+                            )
+                        } else {
+                            val focusLayout = boldBubbleLayouts[currentIdx]
+                            val focusTopLeft = Offset(
+                                x = lensCenterX - focusLayout.size.width / 2f,
+                                y = centerY - focusLayout.size.height / 2f
+                            )
+                            val focusScale = 0.88f + 0.16f * popOut
+                            scale(scale = focusScale, pivot = Offset(lensCenterX, centerY)) {
+                                drawText(
+                                    textLayoutResult = focusLayout,
+                                    color = Color.White.copy(alpha = previewAlpha),
+                                    topLeft = focusTopLeft
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fixed un-expanded hit surface aligned 1:1 with the 34.dp vertical rail slots
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(vertical = 4.dp)
@@ -237,204 +524,6 @@ fun AlphabetWaveRail(
                 .semantics {
                     contentDescription = "Indeks alfabet A sampai Z dan pencarian aplikasi"
                 }
-        ) {
-            val h = size.height.coerceAtLeast(1f)
-            val w = size.width
-            val slotH = h / slots.size
-
-            val pos = if (isDragging) dragSlotFloat else animatedSlotPos
-            val travelDelta = abs(activeSlotIndex.toFloat() - animatedSlotPos)
-            val travelPop = (travelDelta / 1.2f).coerceIn(0f, 1f)
-            val popOut = maxOf(dragPopStrength, travelPop).coerceIn(0f, 1f)
-
-            // Outward-popping 3D Liquid Glass Bubble (swells outward beyond left, right, top & bottom of track!)
-            val baseBubbleW = w - 4.dp.toPx()
-            val baseBubbleH = maxOf(slotH, 22.dp.toPx())
-            val extraLeftW = 36.dp.toPx() * popOut // protrudes generously left so thumb never hides it
-            val extraRightW = 6.dp.toPx() * popOut
-            val extraH = 26.dp.toPx() * popOut
-
-            val bubbleW = baseBubbleW + extraLeftW + extraRightW
-            val bubbleH = baseBubbleH + extraH
-            val centerY = ((pos + 0.5f) * slotH).coerceIn(baseBubbleH / 2f, h - baseBubbleH / 2f)
-            val leftX = (w - baseBubbleW) / 2f - extraLeftW
-            val topY = centerY - bubbleH / 2f
-            val corner = bubbleH / 2f
-
-            // 1. Soft outer drop shadow under the raised crystal bubble
-            val shadowExpand = 3.dp.toPx() * popOut
-            drawRoundRect(
-                color = Color(0xFF050A1F).copy(alpha = 0.22f + 0.16f * popOut),
-                topLeft = Offset(leftX - shadowExpand * 0.4f, topY + 2.dp.toPx() + 3.dp.toPx() * popOut),
-                size = Size(bubbleW + shadowExpand * 0.8f, bubbleH + shadowExpand * 0.6f),
-                cornerRadius = CornerRadius(corner, corner)
-            )
-
-            // 2. Bubble glass body: crisp frosted pill at rest -> clear refractive 3D crystal lens when popped out
-            val restingAlpha = 0.90f * (1f - 0.66f * popOut)
-            val lensTintAlpha = 0.24f * popOut
-            val bubbleBodyBrush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = (restingAlpha + 0.12f * popOut).coerceIn(0f, 1f)),
-                    Color(0xFFDCE6FF).copy(alpha = (restingAlpha * 0.96f + lensTintAlpha).coerceIn(0f, 1f)),
-                    Color.White.copy(alpha = (restingAlpha + 0.14f * popOut).coerceIn(0f, 1f))
-                ),
-                startY = topY,
-                endY = topY + bubbleH
-            )
-            drawRoundRect(
-                brush = bubbleBodyBrush,
-                topLeft = Offset(leftX, topY),
-                size = Size(bubbleW, bubbleH),
-                cornerRadius = CornerRadius(corner, corner)
-            )
-
-            // 3. Glossy TOP & BOTTOM curved meniscus highlights (matching horizontal liquid-toggle & reference image)
-            val shinePadX = bubbleW * 0.18f
-            val topShineH = bubbleH * (0.20f + 0.10f * popOut)
-            val topShineY = topY + 3.dp.toPx()
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.55f + 0.42f * popOut),
-                        Color.White.copy(alpha = 0.08f * popOut)
-                    ),
-                    startY = topShineY,
-                    endY = topShineY + topShineH
-                ),
-                topLeft = Offset(leftX + shinePadX, topShineY),
-                size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), topShineH),
-                cornerRadius = CornerRadius(topShineH / 2f, topShineH / 2f)
-            )
-
-            if (popOut > 0.04f) {
-                val bottomShineH = bubbleH * (0.18f * popOut + 0.04f)
-                val bottomShineY = topY + bubbleH - bottomShineH - 3.dp.toPx()
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.08f * popOut),
-                            Color.White.copy(alpha = 0.88f * popOut)
-                        ),
-                        startY = bottomShineY,
-                        endY = bottomShineY + bottomShineH
-                    ),
-                    topLeft = Offset(leftX + shinePadX, bottomShineY),
-                    size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), bottomShineH),
-                    cornerRadius = CornerRadius(bottomShineH / 2f, bottomShineH / 2f)
-                )
-            }
-
-            // 4. Raised 3D crystal rim highlight around the bubble
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.96f),
-                        Color.White.copy(alpha = 0.58f + 0.26f * popOut),
-                        Color.White.copy(alpha = 0.92f)
-                    ),
-                    startY = topY,
-                    endY = topY + bubbleH
-                ),
-                topLeft = Offset(leftX, topY),
-                size = Size(bubbleW, bubbleH),
-                cornerRadius = CornerRadius(corner, corner),
-                style = Stroke(width = (1.1f + 0.8f * popOut).dp.toPx())
-            )
-
-            // 5. Draw all rail symbols inside the vertical track
-            val currentIdx = pos.roundToInt().coerceIn(0, slots.lastIndex)
-            for (i in slots.indices) {
-                val slot = slots[i]
-                val itemCenterY = (i + 0.5f) * slotH
-                val dist = abs(pos - i.toFloat())
-                val isBubbleFocus = i == currentIdx
-
-                // Subtle outward bulge on nearby letters when the 3D crystal bubble passes over them
-                val focusFactor = (1f - dist / 2.2f).coerceIn(0f, 1f) * popOut
-                val itemScale = 1f + 0.25f * focusFactor
-                val shiftX = -8.dp.toPx() * focusFactor
-
-                val itemColor = when {
-                    isBubbleFocus && popOut < 0.35f -> DarkInk
-                    isBubbleFocus -> Color.White
-                    else -> GlassTextPrimary.copy(alpha = 0.86f)
-                }
-
-                val centerX = w * 0.5f + shiftX
-                if (slot is RailSlot.SearchDot && !(isBubbleFocus && popOut > 0.25f)) {
-                    val r = 3.8.dp.toPx() * itemScale
-                    drawCircle(
-                        color = itemColor,
-                        radius = r,
-                        center = Offset(centerX - 0.8.dp.toPx(), itemCenterY - 0.8.dp.toPx()),
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
-                    drawLine(
-                        color = itemColor,
-                        start = Offset(centerX + r * 0.45f, itemCenterY + r * 0.45f),
-                        end = Offset(centerX + r * 1.1f, itemCenterY + r * 1.1f),
-                        strokeWidth = 1.5.dp.toPx()
-                    )
-                } else if (!isBubbleFocus || popOut < 0.25f) {
-                    val layout = normalLayouts[i]
-                    val topLeft = Offset(
-                        x = centerX - layout.size.width / 2f,
-                        y = itemCenterY - layout.size.height / 2f
-                    )
-                    if (itemScale > 1.01f) {
-                        scale(scale = itemScale, pivot = Offset(centerX, itemCenterY)) {
-                            drawText(
-                                textLayoutResult = layout,
-                                color = itemColor,
-                                topLeft = topLeft
-                            )
-                        }
-                    } else {
-                        drawText(
-                            textLayoutResult = layout,
-                            color = itemColor,
-                            topLeft = topLeft
-                        )
-                    }
-                }
-            }
-
-            // 6. When popped out, draw the magnified active letter (or search icon) crisply inside the protruding 3D lens
-            if (popOut > 0.20f) {
-                val lensCenterX = leftX + bubbleW * 0.44f
-                val focusAlpha = (popOut * 1.2f).coerceIn(0f, 1f)
-                if (slots[currentIdx] is RailSlot.SearchDot) {
-                    val r = (6.5f + 2f * popOut).dp.toPx()
-                    val iconColor = Color.White.copy(alpha = focusAlpha)
-                    drawCircle(
-                        color = iconColor,
-                        radius = r,
-                        center = Offset(lensCenterX - 1.5.dp.toPx(), centerY - 1.5.dp.toPx()),
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawLine(
-                        color = iconColor,
-                        start = Offset(lensCenterX + r * 0.5f, centerY + r * 0.5f),
-                        end = Offset(lensCenterX + r * 1.25f, centerY + r * 1.25f),
-                        strokeWidth = 2.2.dp.toPx()
-                    )
-                } else {
-                    val focusLayout = boldBubbleLayouts[currentIdx]
-                    val focusTopLeft = Offset(
-                        x = lensCenterX - focusLayout.size.width / 2f,
-                        y = centerY - focusLayout.size.height / 2f
-                    )
-                    val focusScale = 0.88f + 0.22f * popOut
-                    scale(scale = focusScale, pivot = Offset(lensCenterX, centerY)) {
-                        drawText(
-                            textLayoutResult = focusLayout,
-                            color = Color.White.copy(alpha = focusAlpha),
-                            topLeft = focusTopLeft
-                        )
-                    }
-                }
-            }
-        }
+        )
     }
 }

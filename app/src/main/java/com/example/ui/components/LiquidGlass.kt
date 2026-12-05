@@ -194,6 +194,7 @@ fun LiquidToggleTabBar(
     if (tabs.isEmpty()) return
 
     val haptic = LocalHapticFeedback.current
+    val lensShader = rememberLiquidLensShader()
     val trackShape = remember { RoundedCornerShape(26.dp) }
     var trackWidthPx by remember { mutableIntStateOf(1) }
     var isDragging by remember { mutableStateOf(false) }
@@ -208,6 +209,13 @@ fun LiquidToggleTabBar(
         ),
         label = "liquidToggleDrag"
     )
+
+    val isSwipingTabs by remember(selectedIndex) {
+        androidx.compose.runtime.derivedStateOf {
+            abs(pagerPositionProvider() - selectedIndex.toFloat()) > 0.06f
+        }
+    }
+    val isBubbleClearGlass = isDragging || isSwipingTabs
 
     val trackBgBrush = remember(glassIntensity) {
         val alpha = (0.14f + 0.12f * glassIntensity).coerceIn(0.10f, 0.30f)
@@ -230,6 +238,8 @@ fun LiquidToggleTabBar(
     }
 
     val tabCount = tabs.size.coerceAtLeast(1)
+    val overhangX = 16.dp
+    val overhangY = 20.dp
 
     Box(
         modifier = modifier
@@ -267,170 +277,232 @@ fun LiquidToggleTabBar(
                 )
             }
     ) {
-        // Clipped frosted background track
+        // Expanded shader container: renders track + resting pill + tab text, then applies
+        // GPU AGSL lens distortion & gravitational lensing whenever the 3D bubble swells/glides.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(trackShape)
-                .background(trackBgBrush)
-                .border(width = 1.dp, brush = trackRimBrush, shape = trackShape)
-        )
+                .expandedRenderBounds(
+                    extraStart = overhangX,
+                    extraTop = overhangY,
+                    extraEnd = overhangX,
+                    extraBottom = overhangY
+                )
+                .liquidLensRenderEffect(lensShader) { lens ->
+                    val ox = overhangX.toPx()
+                    val oy = overhangY.toPx()
+                    val pad = 4.dp.toPx()
+                    val innerW = (size.width - ox * 2f - pad * 2f).coerceAtLeast(1f)
+                    val innerH = (size.height - oy * 2f - pad * 2f).coerceAtLeast(1f)
+                    val slotW = innerW / tabCount
 
-        // Unclipped 3D Liquid Glass Bubble that swells OUTWARD beyond the track bounds when moving/dragging
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp)
-                .drawBehind {
-                    val slotW = size.width / tabCount
                     val pos = if (isDragging) dragFraction else pagerPositionProvider().coerceIn(
                         0f,
                         (tabCount - 1).toFloat()
                     )
                     val frac = pos - pos.toInt().toFloat()
-                    val travelWave = sin(frac * PI).toFloat() // 0 at rest, 1 at midpoint
+                    val travelWave = sin(frac * PI).toFloat()
                     val popOut = maxOf(travelWave, dragProgress).coerceIn(0f, 1f)
 
-                    // Swell OUTWARD above, below, and slightly wider than the resting slot
                     val extraH = 18.dp.toPx() * popOut
                     val extraW = 14.dp.toPx() * popOut
                     val bubbleW = slotW + extraW
-                    val bubbleH = size.height + extraH
-                    val centerX = (pos + 0.5f) * slotW
-                    val leftX = (centerX - bubbleW / 2f).coerceIn(-extraW * 0.5f, size.width - bubbleW + extraW * 0.5f)
-                    val topY = (size.height - bubbleH) / 2f
-                    val corner = bubbleH / 2f
+                    val bubbleH = innerH + extraH
+                    val rawCenterX = ox + pad + (pos + 0.5f) * slotW
+                    val minCx = ox + pad + bubbleW * 0.5f - extraW * 0.45f
+                    val maxCx = ox + pad + innerW - bubbleW * 0.5f + extraW * 0.45f
 
-                    // Outer soft ambient elevation shadow under the protruding bubble
-                    val shadowExpand = 3.dp.toPx() * popOut
-                    drawRoundRect(
-                        color = Color(0xFF050A1F).copy(alpha = 0.24f + 0.14f * popOut),
-                        topLeft = Offset(leftX - shadowExpand * 0.4f, topY + 2.dp.toPx() + 3.dp.toPx() * popOut),
-                        size = Size(bubbleW + shadowExpand * 0.8f, bubbleH + shadowExpand * 0.6f),
-                        cornerRadius = CornerRadius(corner, corner)
-                    )
-
-                    // Bubble body: crisp bright frosted pill at rest -> crystal-clear refractive lens when popped out
-                    val restingAlpha = 0.92f * (1f - 0.68f * popOut)
-                    val lensTintAlpha = 0.24f * popOut
-                    val dropletBrush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = (restingAlpha + 0.10f * popOut).coerceIn(0f, 1f)),
-                            Color(0xFFDCE6FF).copy(alpha = (restingAlpha * 0.96f + lensTintAlpha).coerceIn(0f, 1f)),
-                            Color.White.copy(alpha = (restingAlpha + 0.14f * popOut).coerceIn(0f, 1f))
-                        ),
-                        startY = topY,
-                        endY = topY + bubbleH
-                    )
-                    drawRoundRect(
-                        brush = dropletBrush,
-                        topLeft = Offset(leftX, topY),
-                        size = Size(bubbleW, bubbleH),
-                        cornerRadius = CornerRadius(corner, corner)
-                    )
-
-                    // Glossy TOP meniscus highlight (prominent curved white shine like the reference image)
-                    val shinePadX = bubbleW * 0.16f
-                    val topShineH = bubbleH * (0.22f + 0.08f * popOut)
-                    val topShineY = topY + 3.5.dp.toPx()
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.55f + 0.42f * popOut),
-                                Color.White.copy(alpha = 0.12f * popOut)
-                            ),
-                            startY = topShineY,
-                            endY = topShineY + topShineH
-                        ),
-                        topLeft = Offset(leftX + shinePadX, topShineY),
-                        size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), topShineH),
-                        cornerRadius = CornerRadius(topShineH / 2f, topShineH / 2f)
-                    )
-
-                    // Glossy BOTTOM meniscus reflection (matching the second bright white specular bar at bottom)
-                    if (popOut > 0.04f) {
-                        val bottomShineH = bubbleH * (0.18f * popOut + 0.04f)
-                        val bottomShineY = topY + bubbleH - bottomShineH - 3.5.dp.toPx()
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.10f * popOut),
-                                    Color.White.copy(alpha = 0.88f * popOut)
-                                ),
-                                startY = bottomShineY,
-                                endY = bottomShineY + bottomShineH
-                            ),
-                            topLeft = Offset(leftX + shinePadX, bottomShineY),
-                            size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), bottomShineH),
-                            cornerRadius = CornerRadius(bottomShineH / 2f, bottomShineH / 2f)
-                        )
-                    }
-
-                    // Raised 3D crystal rim highlight around the bubble
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.96f),
-                                Color.White.copy(alpha = 0.60f + 0.25f * popOut),
-                                Color.White.copy(alpha = 0.92f)
-                            ),
-                            startY = topY,
-                            endY = topY + bubbleH
-                        ),
-                        topLeft = Offset(leftX, topY),
-                        size = Size(bubbleW, bubbleH),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = (1.1f + 0.9f * popOut).dp.toPx())
-                    )
+                    lens.centerX = rawCenterX.coerceIn(minOf(minCx, maxCx), maxOf(minCx, maxCx))
+                    lens.centerY = size.height * 0.5f
+                    lens.halfWidth = bubbleW * 0.5f
+                    lens.halfHeight = bubbleH * 0.5f
+                    lens.cornerRadius = bubbleH * 0.5f
+                    lens.popOut = popOut
+                    lens.zoomStrength = 0.24f
+                    lens.lensStrength = 16.dp.toPx()
+                    lens.dispersion = 2.6.dp.toPx()
+                    lens.shadowOffset = 4.dp.toPx() * popOut
+                    lens.shadowAlpha = 0.34f
                 }
-        )
-
-        // Tab labels row sitting cleanly inside the track
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(4.dp)
         ) {
-            val labelFontSize = if (tabs.size <= 3) 16.sp else 13.sp
-            tabs.forEachIndexed { index, tab ->
-                val isSelected = index == selectedIndex
-                val targetTextColor = when {
-                    isDragging -> GlassTextPrimary
-                    isSelected -> DarkInk
-                    else -> GlassTextPrimary
-                }
-                val textColor by androidx.compose.animation.animateColorAsState(
-                    targetValue = targetTextColor,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "tabLabelColor_$index"
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = overhangX, vertical = overhangY)
+            ) {
+                // Clipped frosted background track
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(22.dp))
-                        .combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onSelectTab(index) },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPressTab(tab)
+                        .fillMaxSize()
+                        .clip(trackShape)
+                        .background(trackBgBrush)
+                        .border(width = 1.dp, brush = trackRimBrush, shape = trackShape)
+                )
+
+                // Resting pill (fades out cleanly as the clear refractive 3D crystal lens takes over)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(4.dp)
+                        .drawBehind {
+                            val slotW = size.width / tabCount
+                            val pos = if (isDragging) dragFraction else pagerPositionProvider().coerceIn(
+                                0f,
+                                (tabCount - 1).toFloat()
+                            )
+                            val frac = pos - pos.toInt().toFloat()
+                            val travelWave = sin(frac * PI).toFloat()
+                            val popOut = maxOf(travelWave, dragProgress).coerceIn(0f, 1f)
+
+                            val extraH = 18.dp.toPx() * popOut
+                            val extraW = 14.dp.toPx() * popOut
+                            val bubbleW = slotW + extraW
+                            val bubbleH = size.height + extraH
+                            val centerX = (pos + 0.5f) * slotW
+                            val leftX = (centerX - bubbleW / 2f).coerceIn(
+                                -extraW * 0.45f,
+                                size.width - bubbleW + extraW * 0.45f
+                            )
+                            val topY = (size.height - bubbleH) / 2f
+                            val corner = bubbleH / 2f
+
+                            val hasAgsl = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && lensShader != null
+                            if (!hasAgsl || popOut < 0.72f) {
+                                val restingFade = if (hasAgsl) (1f - popOut * 1.45f).coerceIn(0f, 1f) else 1f
+                                if (restingFade > 0.01f) {
+                                    // Ambient shadow under pill
+                                    drawRoundRect(
+                                        color = Color(0xFF050A1F).copy(alpha = (0.22f + 0.12f * popOut) * restingFade),
+                                        topLeft = Offset(leftX, topY + 2.dp.toPx()),
+                                        size = Size(bubbleW, bubbleH),
+                                        cornerRadius = CornerRadius(corner, corner)
+                                    )
+                                    val restingAlpha = if (hasAgsl) 0.92f * restingFade else 0.92f * (1f - 0.68f * popOut)
+                                    val lensTintAlpha = if (hasAgsl) 0f else 0.24f * popOut
+                                    val dropletBrush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = (restingAlpha + 0.10f * popOut * restingFade).coerceIn(0f, 1f)),
+                                            Color(0xFFDCE6FF).copy(alpha = (restingAlpha * 0.96f + lensTintAlpha).coerceIn(0f, 1f)),
+                                            Color.White.copy(alpha = (restingAlpha + 0.14f * popOut * restingFade).coerceIn(0f, 1f))
+                                        ),
+                                        startY = topY,
+                                        endY = topY + bubbleH
+                                    )
+                                    drawRoundRect(
+                                        brush = dropletBrush,
+                                        topLeft = Offset(leftX, topY),
+                                        size = Size(bubbleW, bubbleH),
+                                        cornerRadius = CornerRadius(corner, corner)
+                                    )
+                                    if (!hasAgsl) {
+                                        val shinePadX = bubbleW * 0.16f
+                                        val topShineH = bubbleH * (0.22f + 0.08f * popOut)
+                                        val topShineY = topY + 3.5.dp.toPx()
+                                        drawRoundRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.55f + 0.42f * popOut),
+                                                    Color.White.copy(alpha = 0.12f * popOut)
+                                                ),
+                                                startY = topShineY,
+                                                endY = topShineY + topShineH
+                                            ),
+                                            topLeft = Offset(leftX + shinePadX, topShineY),
+                                            size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), topShineH),
+                                            cornerRadius = CornerRadius(topShineH / 2f, topShineH / 2f)
+                                        )
+                                        if (popOut > 0.04f) {
+                                            val bottomShineH = bubbleH * (0.18f * popOut + 0.04f)
+                                            val bottomShineY = topY + bubbleH - bottomShineH - 3.5.dp.toPx()
+                                            drawRoundRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.10f * popOut),
+                                                        Color.White.copy(alpha = 0.88f * popOut)
+                                                    ),
+                                                    startY = bottomShineY,
+                                                    endY = bottomShineY + bottomShineH
+                                                ),
+                                                topLeft = Offset(leftX + shinePadX, bottomShineY),
+                                                size = Size((bubbleW - shinePadX * 2f).coerceAtLeast(1f), bottomShineH),
+                                                cornerRadius = CornerRadius(bottomShineH / 2f, bottomShineH / 2f)
+                                            )
+                                        }
+                                    }
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.94f * restingFade),
+                                                Color.White.copy(alpha = 0.56f * restingFade),
+                                                Color.White.copy(alpha = 0.88f * restingFade)
+                                            ),
+                                            startY = topY,
+                                            endY = topY + bubbleH
+                                        ),
+                                        topLeft = Offset(leftX, topY),
+                                        size = Size(bubbleW, bubbleH),
+                                        cornerRadius = CornerRadius(corner, corner),
+                                        style = Stroke(width = 1.1.dp.toPx())
+                                    )
+                                }
                             }
-                        )
-                        .testTag("tab_pill_${tab.id}"),
-                    contentAlignment = Alignment.Center
+                        }
+                )
+
+                // Tab labels row sitting inside the shader-refracted layer so text bends & zooms under the lens
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(4.dp)
                 ) {
-                    Text(
-                        text = tab.title,
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = labelFontSize,
-                        color = textColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
+                    val labelFontSize = if (tabs.size <= 3) 16.sp else 13.sp
+                    tabs.forEachIndexed { index, tab ->
+                        val isSelected = index == selectedIndex
+                        val targetTextColor = when {
+                            isBubbleClearGlass -> GlassTextPrimary
+                            isSelected -> DarkInk
+                            else -> GlassTextPrimary
+                        }
+                        val textColor by androidx.compose.animation.animateColorAsState(
+                            targetValue = targetTextColor,
+                            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                            label = "tabLabelColor_$index"
+                        )
+                        val fallbackScale = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU && isBubbleClearGlass && isSelected) 1.08f else 1f
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(22.dp))
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { onSelectTab(index) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onLongPressTab(tab)
+                                    }
+                                )
+                                .testTag("tab_pill_${tab.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tab.title,
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = labelFontSize,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp)
+                                    .graphicsLayer {
+                                        scaleX = fallbackScale
+                                        scaleY = fallbackScale
+                                    }
+                            )
+                        }
+                    }
                 }
             }
         }
