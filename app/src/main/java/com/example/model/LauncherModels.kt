@@ -12,7 +12,6 @@ data class AppEntry(
     val activityName: String,
     val label: String,
     val icon: ImageBitmap?,
-    val monochromeIcon: ImageBitmap? = null,
     val indexChar: Char,
     val isSystemApp: Boolean
 )
@@ -74,7 +73,6 @@ data class LauncherPreferences(
     val customWallpaperUri: String? = null,
     val glassIntensity: Float = 0.72f,
     val eyeComfortDim: Float = 0.14f,
-    val monochromeGlassIcons: Boolean = true,
     val use24HourClock: Boolean = true,
     val hasInitializedDefaults: Boolean = false
 )

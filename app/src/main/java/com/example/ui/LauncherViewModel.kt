@@ -281,10 +281,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepository.setEyeComfortDim(dim) }
     }
 
-    fun setMonochromeGlassIcons(enabled: Boolean) {
-        viewModelScope.launch { prefsRepository.setMonochromeGlassIcons(enabled) }
-    }
-
     fun setUse24HourClock(enabled: Boolean) {
         viewModelScope.launch { prefsRepository.setUse24HourClock(enabled) }
     }

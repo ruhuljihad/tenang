@@ -153,7 +153,6 @@ fun AppContextModal(
                 ) {
                     LiquidGlassAppIcon(
                         app = app,
-                        monochromeGlass = preferences.monochromeGlassIcons,
                         glassIntensity = preferences.glassIntensity,
                         size = 48.dp
                     )
@@ -590,7 +589,6 @@ fun TabAppsPickerModal(
                                 )
                                 LiquidGlassAppIcon(
                                     app = app,
-                                    monochromeGlass = preferences.monochromeGlassIcons,
                                     glassIntensity = preferences.glassIntensity,
                                     size = 38.dp
                                 )
@@ -673,7 +671,6 @@ fun TabAppsPickerModal(
                             ) {
                                 LiquidGlassAppIcon(
                                     app = app,
-                                    monochromeGlass = preferences.monochromeGlassIcons,
                                     glassIntensity = preferences.glassIntensity,
                                     size = 38.dp
                                 )
@@ -715,7 +712,6 @@ fun SettingsModal(
     onCustomWallpaperPicked: (Uri) -> Unit,
     onGlassIntensityChange: (Float) -> Unit,
     onEyeComfortDimChange: (Float) -> Unit,
-    onMonochromeIconsChange: (Boolean) -> Unit,
     onUse24HourClockChange: (Boolean) -> Unit,
     onAddTab: (String) -> Unit,
     onRenameTab: (String, String) -> Unit,
@@ -975,11 +971,6 @@ fun SettingsModal(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                SettingsSwitchRow(
-                    title = stringResource(R.string.monochrome_icons_label),
-                    checked = preferences.monochromeGlassIcons,
-                    onCheckedChange = onMonochromeIconsChange
-                )
                 SettingsSwitchRow(
                     title = stringResource(R.string.clock_24h_label),
                     checked = preferences.use24HourClock,

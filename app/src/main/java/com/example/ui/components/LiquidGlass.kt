@@ -72,19 +72,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val MonochromeIconBgBrush = Brush.linearGradient(
+private val IconContrastRimBrush = Brush.linearGradient(
     colors = listOf(
-        Color(0xFFE0E5FF).copy(alpha = 0.88f),
-        Color(0xFFC5CEF8).copy(alpha = 0.76f)
+        Color.White.copy(alpha = 0.82f),
+        Color(0xFF8CA4F8).copy(alpha = 0.36f),
+        Color.White.copy(alpha = 0.56f)
     )
 )
 
-private val IconRimBrush = Brush.linearGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.70f),
-        Color.White.copy(alpha = 0.16f)
-    )
-)
+private val IconOuterContrastStroke = Color(0xFF060B22).copy(alpha = 0.24f)
 
 private val FrostyPopupBgBrush = Brush.linearGradient(
     colors = listOf(
@@ -512,49 +508,66 @@ fun LiquidToggleTabBar(
 @Composable
 fun LiquidGlassAppIcon(
     app: AppEntry,
-    monochromeGlass: Boolean,
     glassIntensity: Float,
     size: Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
-    val badgeBg = remember(monochromeGlass, glassIntensity) {
-        if (monochromeGlass) {
-            MonochromeIconBgBrush
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.26f * glassIntensity + 0.08f),
-                    Color.White.copy(alpha = 0.12f)
-                )
+    val glassFillBrush = remember(glassIntensity) {
+        val g = glassIntensity.coerceIn(0.3f, 1.0f)
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.24f * g + 0.08f),
+                Color(0xFFDCE6FF).copy(alpha = 0.09f * g + 0.04f),
+                Color.White.copy(alpha = 0.16f * g + 0.06f)
             )
-        }
+        )
     }
 
-    val displayBitmap = if (monochromeGlass) (app.monochromeIcon ?: app.icon) else app.icon
+    val glassTopSheen = remember(glassIntensity) {
+        val g = glassIntensity.coerceIn(0.3f, 1.0f)
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.30f * g + 0.08f),
+                Color.White.copy(alpha = 0.03f),
+                Color.Transparent
+            )
+        )
+    }
+
+    val displayBitmap = app.icon
 
     Box(
         modifier = modifier
             .size(size)
+            .drawBehind {
+                // Subtle outer contrast ring so the glass border remains distinct over light wallpapers
+                drawCircle(
+                    color = IconOuterContrastStroke,
+                    radius = this.size.minDimension * 0.5f + 0.8.dp.toPx(),
+                    style = Stroke(width = 1.4.dp.toPx())
+                )
+            }
             .clip(CircleShape)
-            .background(badgeBg)
-            .border(width = 1.dp, brush = IconRimBrush, shape = CircleShape),
+            .background(glassFillBrush)
+            .background(glassTopSheen)
+            .border(width = 1.dp, brush = IconContrastRimBrush, shape = CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (displayBitmap != null) {
             Image(
                 bitmap = displayBitmap,
                 contentDescription = app.label,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(if (monochromeGlass) 7.dp else 4.dp)
+                    .padding(size * 0.15f)
             )
         } else {
             Icon(
                 imageVector = Icons.Rounded.Apps,
                 contentDescription = app.label,
-                tint = if (monochromeGlass) DarkInk else GlassTextPrimary,
-                modifier = Modifier.size(size * 0.52f)
+                tint = GlassTextPrimary,
+                modifier = Modifier.size(size * 0.50f)
             )
         }
     }
@@ -564,7 +577,6 @@ fun LiquidGlassAppIcon(
 @Composable
 fun LauncherAppRow(
     app: AppEntry,
-    monochromeGlass: Boolean,
     glassIntensity: Float,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -592,7 +604,6 @@ fun LauncherAppRow(
     ) {
         LiquidGlassAppIcon(
             app = app,
-            monochromeGlass = monochromeGlass,
             glassIntensity = glassIntensity,
             size = 44.dp
         )

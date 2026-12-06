@@ -6,15 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import com.example.model.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -23,26 +16,12 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 class InstalledAppsRepository(private val context: Context) {
 
-    private data class CachedIcons(
-        val original: ImageBitmap,
-        val monochrome: ImageBitmap
-    )
-
-    private val iconCache = mutableMapOf<String, CachedIcons>()
-
-    private fun createMonochromeBitmap(source: Bitmap): ImageBitmap {
-        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            val matrix = ColorMatrix().apply { setSaturation(0.12f) }
-            colorFilter = ColorMatrixColorFilter(matrix)
-        }
-        canvas.drawBitmap(source, 0f, 0f, paint)
-        return out.asImageBitmap()
-    }
+    // In-memory cache of edge-cleaned, foreground-extracted icons keyed by package name
+    private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
 
     suspend fun loadLaunchableApps(): List<AppEntry> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -64,24 +43,20 @@ class InstalledAppsRepository(private val context: Context) {
             strength = Collator.PRIMARY
         }
 
-        val seenPackages = HashSet<String>()
+        val seenComponents = HashSet<String>()
         val entries = mutableListOf<AppEntry>()
 
         for (info in resolveInfos) {
             val activityInfo = info.activityInfo ?: continue
             val pkg = activityInfo.packageName ?: continue
             if (pkg == selfPackage) continue
-            if (!seenPackages.add("$pkg/${activityInfo.name}")) continue
+            if (!seenComponents.add("$pkg/${activityInfo.name}")) continue
 
             val label = info.loadLabel(pm)?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: pkg
-            val cacheKey = "$pkg/${activityInfo.name}"
-            val cachedIcons = iconCache[cacheKey] ?: runCatching {
-                val rawBmp = info.loadIcon(pm)?.toBitmap(width = 88, height = 88) ?: return@runCatching null
-                val original = rawBmp.asImageBitmap()
-                val mono = createMonochromeBitmap(rawBmp)
-                CachedIcons(original = original, monochrome = mono)
-            }.getOrNull()?.also { icons ->
-                iconCache[cacheKey] = icons
+            val processedIcon = iconCache[pkg] ?: runCatching {
+                AppIconProcessor.processLauncherIcon(info.loadIcon(pm))
+            }.getOrNull()?.also { bmp ->
+                iconCache[pkg] = bmp
             }
 
             val firstChar = label.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
@@ -94,8 +69,7 @@ class InstalledAppsRepository(private val context: Context) {
                     packageName = pkg,
                     activityName = activityInfo.name,
                     label = label,
-                    icon = cachedIcons?.original,
-                    monochromeIcon = cachedIcons?.monochrome,
+                    icon = processedIcon,
                     indexChar = indexChar,
                     isSystemApp = isSystem
                 )
@@ -112,7 +86,7 @@ class InstalledAppsRepository(private val context: Context) {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val pkg = intent?.data?.schemeSpecificPart
                 if (pkg != null) {
-                    iconCache.keys.removeAll { it.startsWith("$pkg/") }
+                    iconCache.remove(pkg)
                 }
                 trySend(Unit)
             }

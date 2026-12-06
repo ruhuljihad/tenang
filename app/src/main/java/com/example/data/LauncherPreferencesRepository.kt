@@ -32,7 +32,6 @@ class LauncherPreferencesRepository(private val context: Context) {
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val GLASS_INTENSITY = floatPreferencesKey("glass_intensity")
         val EYE_COMFORT_DIM = floatPreferencesKey("eye_comfort_dim")
-        val MONOCHROME_ICONS = booleanPreferencesKey("monochrome_icons")
         val USE_24H_CLOCK = booleanPreferencesKey("use_24h_clock")
         val HAS_INITIALIZED = booleanPreferencesKey("has_initialized_defaults")
     }
@@ -46,7 +45,6 @@ class LauncherPreferencesRepository(private val context: Context) {
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             glassIntensity = prefs[Keys.GLASS_INTENSITY] ?: 0.72f,
             eyeComfortDim = prefs[Keys.EYE_COMFORT_DIM] ?: 0.14f,
-            monochromeGlassIcons = prefs[Keys.MONOCHROME_ICONS] ?: true,
             use24HourClock = prefs[Keys.USE_24H_CLOCK] ?: true,
             hasInitializedDefaults = prefs[Keys.HAS_INITIALIZED] ?: false
         )
@@ -190,12 +188,6 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setEyeComfortDim(dim: Float) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.EYE_COMFORT_DIM] = dim.coerceIn(0.0f, 0.65f)
-        }
-    }
-
-    suspend fun setMonochromeGlassIcons(enabled: Boolean) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.MONOCHROME_ICONS] = enabled
         }
     }
 

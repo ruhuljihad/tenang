@@ -300,7 +300,6 @@ fun LauncherHomeScreen(
                                                 TabAppListPage(
                                                     tab = tab,
                                                     apps = tabApps,
-                                                    monochromeGlass = prefs.monochromeGlassIcons,
                                                     glassIntensity = prefs.glassIntensity,
                                                     onLaunchApp = { app -> viewModel.launchApp(context, app) },
                                                     onLongClickApp = { app -> contextMenuApp = app },
@@ -315,7 +314,6 @@ fun LauncherHomeScreen(
                                         AlphabetAppsListView(
                                             apps = uiState.visibleApps,
                                             activeLetter = activeLetter,
-                                            monochromeGlass = prefs.monochromeGlassIcons,
                                             glassIntensity = prefs.glassIntensity,
                                             onLaunchApp = { app -> viewModel.launchApp(context, app) },
                                             onLongClickApp = { app -> contextMenuApp = app },
@@ -334,7 +332,6 @@ fun LauncherHomeScreen(
                                         SearchAppsView(
                                             query = uiState.searchQuery,
                                             apps = uiState.filteredSearchApps,
-                                            monochromeGlass = prefs.monochromeGlassIcons,
                                             glassIntensity = prefs.glassIntensity,
                                             onQueryChange = viewModel::updateSearchQuery,
                                             onLaunchApp = { app -> viewModel.launchApp(context, app) },
@@ -434,7 +431,6 @@ fun LauncherHomeScreen(
                 onCustomWallpaperPicked = { uri -> viewModel.setCustomWallpaperUri(uri.toString()) },
                 onGlassIntensityChange = viewModel::setGlassIntensity,
                 onEyeComfortDimChange = viewModel::setEyeComfortDim,
-                onMonochromeIconsChange = viewModel::setMonochromeGlassIcons,
                 onUse24HourClockChange = viewModel::setUse24HourClock,
                 onAddTab = viewModel::addTab,
                 onRenameTab = viewModel::renameTab,
@@ -455,7 +451,6 @@ fun LauncherHomeScreen(
 private fun TabAppListPage(
     tab: LauncherTab,
     apps: List<AppEntry>,
-    monochromeGlass: Boolean,
     glassIntensity: Float,
     onLaunchApp: (AppEntry) -> Unit,
     onLongClickApp: (AppEntry) -> Unit,
@@ -527,7 +522,6 @@ private fun TabAppListPage(
             ) { app ->
                 LauncherAppRow(
                     app = app,
-                    monochromeGlass = monochromeGlass,
                     glassIntensity = glassIntensity,
                     onClick = { onLaunchApp(app) },
                     onLongClick = { onLongClickApp(app) },
@@ -542,7 +536,6 @@ private fun TabAppListPage(
 private fun AlphabetAppsListView(
     apps: List<AppEntry>,
     activeLetter: Char?,
-    monochromeGlass: Boolean,
     glassIntensity: Float,
     onLaunchApp: (AppEntry) -> Unit,
     onLongClickApp: (AppEntry) -> Unit,
@@ -667,7 +660,6 @@ private fun AlphabetAppsListView(
                 } else if (app != null) {
                     LauncherAppRow(
                         app = app,
-                        monochromeGlass = monochromeGlass,
                         glassIntensity = glassIntensity,
                         onClick = { onLaunchApp(app) },
                         onLongClick = { onLongClickApp(app) }
@@ -682,7 +674,6 @@ private fun AlphabetAppsListView(
 private fun SearchAppsView(
     query: String,
     apps: List<AppEntry>,
-    monochromeGlass: Boolean,
     glassIntensity: Float,
     onQueryChange: (String) -> Unit,
     onLaunchApp: (AppEntry) -> Unit,
@@ -780,7 +771,6 @@ private fun SearchAppsView(
                 ) { app ->
                     LauncherAppRow(
                         app = app,
-                        monochromeGlass = monochromeGlass,
                         glassIntensity = glassIntensity,
                         onClick = { onLaunchApp(app) },
                         onLongClick = { onLongClickApp(app) }
