@@ -257,9 +257,10 @@ fun LauncherHomeScreen(
                         Column(modifier = Modifier.padding(start = 26.dp, end = 48.dp)) {
                             ClockHeader(
                                 use24HourClock = prefs.use24HourClock,
+                                glassIntensity = prefs.glassIntensity,
                                 modifier = Modifier.testTag("clock_header")
                             )
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(18.dp))
                         }
                     }
 
